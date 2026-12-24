@@ -57,6 +57,11 @@ def test_live_web_app_routes_served(test_env):
     assert client.get("/static/icon-192.png").status_code == 200
     assert client.get("/static/icon-512.png").status_code == 200
 
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200
+    assert sw.headers.get("service-worker-allowed") == "/"
+    assert "javascript" in sw.headers.get("content-type", "")
+
 
 def test_database_url_normalization():
     from app.core.config import Settings

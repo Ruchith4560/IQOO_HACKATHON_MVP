@@ -72,6 +72,14 @@ def create_app() -> FastAPI:
     if STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+        @app.get("/sw.js", include_in_schema=False)
+        def serve_service_worker():
+            return FileResponse(
+                STATIC_DIR / "sw.js",
+                media_type="application/javascript",
+                headers={"Service-Worker-Allowed": "/"},
+            )
+
         @app.get("/", include_in_schema=False)
         def serve_web_app():
             return FileResponse(STATIC_DIR / "index.html")

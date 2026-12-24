@@ -23,6 +23,7 @@
         </div>
       </div>
       <div id="topbar-actions" class="topbar-actions hidden">
+        <button id="btn-install-app" class="btn btn-primary btn-sm hidden" type="button">Install App</button>
         <button id="nav-home" class="icon-btn" title="Home">Home</button>
         <button id="nav-history" class="icon-btn" title="History">History</button>
         <button id="nav-settings" class="icon-btn" title="Settings">Settings</button>
@@ -30,8 +31,9 @@
     </header>
 
     <div id="ai-warning-banner" class="banner banner-warn hidden">
-      <strong>Gemini API key not configured:</strong> Copy <code>backend/.env.example</code> to
-      <code>backend/.env</code>, add your <code>GEMINI_API_KEY</code>, and restart the server to enable live vision analysis.
+      <strong>Gemini API key not configured:</strong> On Render, open your service → <strong>Environment</strong> →
+      add <code>GEMINI_API_KEY</code> → click <strong>Save Changes</strong> (auto-redeploys).
+      Locally, add it to <code>backend/.env</code> and restart the server.
     </div>
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

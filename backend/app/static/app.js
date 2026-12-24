@@ -26,6 +26,7 @@
     recognition: null,
     isListening: false,
     blobUrls: [],
+    installPromptEvent: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -682,11 +683,44 @@
         showView("auth");
       }
     });
+
+    const installBtn = $("btn-install-app");
+    if (installBtn) {
+      installBtn.addEventListener("click", async () => {
+        if (!state.installPromptEvent) return;
+        state.installPromptEvent.prompt();
+        const choice = await state.installPromptEvent.userChoice.catch(() => null);
+        state.installPromptEvent = null;
+        installBtn.classList.add("hidden");
+        if (choice && choice.outcome === "accepted") {
+          showToast("SnapSense AI installed!");
+        }
+      });
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.installPromptEvent = e;
+      if (installBtn) installBtn.classList.remove("hidden");
+    });
+
+    window.addEventListener("appinstalled", () => {
+      state.installPromptEvent = null;
+      if (installBtn) installBtn.classList.add("hidden");
+      showToast("SnapSense AI added to your home screen!");
+    });
+  }
+
+  function registerServiceWorker() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+    }
   }
 
   async function init() {
     loadSession();
     wireEvents();
+    registerServiceWorker();
     checkHealth();
 
     if (state.accessToken) {
