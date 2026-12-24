@@ -19,12 +19,15 @@ android {
     }
 
     buildTypes {
+        val customApiUrl = providers.gradleProperty("apiBaseUrl").orNull
         debug {
-            buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000\"")
+            val url = customApiUrl ?: "http://10.0.2.2:8000"
+            buildConfigField("String", "API_BASE_URL", "\"$url\"")
         }
         release {
             isMinifyEnabled = true
-            buildConfigField("String", "API_BASE_URL", "\"https://YOUR-API-HOST.example.com\"")
+            val url = customApiUrl ?: "https://YOUR-API-HOST.example.com"
+            buildConfigField("String", "API_BASE_URL", "\"$url\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
