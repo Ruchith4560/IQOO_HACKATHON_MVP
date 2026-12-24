@@ -3,7 +3,23 @@
   "short_name": "SnapSense",
   "description": "Intelligent Visual Assistant for Everyday Life",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0F131A",
-  "theme_color": "#3949AB"
+  "theme_color": "#3949AB",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

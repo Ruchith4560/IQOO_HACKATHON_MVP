@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     rate_limit_ai_per_minute: int = 20
 
     @property
+    def normalized_database_url(self) -> str:
+        url = (self.database_url or "").strip()
+        if not url:
+            return "sqlite:///./snapsense_dev.db"
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://"):]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
+
+    @property
     def storage_path(self) -> Path:
         return Path(self.local_storage_dir).resolve()
 

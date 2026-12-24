@@ -54,6 +54,20 @@ def test_live_web_app_routes_served(test_env):
     assert css.status_code == 200
     manifest = client.get("/static/manifest.webmanifest")
     assert manifest.status_code == 200
+    assert client.get("/static/icon-192.png").status_code == 200
+    assert client.get("/static/icon-512.png").status_code == 200
+
+
+def test_database_url_normalization():
+    from app.core.config import Settings
+
+    assert Settings(database_url="postgres://u:p@h:5432/db").normalized_database_url.startswith(
+        "postgresql+psycopg://"
+    )
+    assert Settings(database_url="postgresql://u:p@h:5432/db").normalized_database_url.startswith(
+        "postgresql+psycopg://"
+    )
+    assert Settings(database_url="").normalized_database_url == "sqlite:///./snapsense_dev.db"
 
 
 def test_auth_lifecycle_and_refresh_rotation(test_env):
