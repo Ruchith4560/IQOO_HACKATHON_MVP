@@ -1,0 +1,46 @@
+# =========================
+# Secrets & Environment
+# =========================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# =========================
+# Android / Gradle
+# =========================
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.jks
+*.keystore
+captures/
+.externalNativeBuild/
+.cxx/
+
+# =========================
+# Python Backend
+# =========================
+backend/.venv/
+backend/venv/
+**/__pycache__/
+*.py[cod]
+*.sqlite3
+*.db
+backend/.pytest_cache/
+backend/uploads/
+uploads/
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# =========================
+# OS & Editor Noise
+# =========================
+.DS_Store
+Thumbs.db
+.vscode/

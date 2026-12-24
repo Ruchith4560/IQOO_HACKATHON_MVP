@@ -1,0 +1,9 @@
+{
+  "name": "SnapSense AI",
+  "short_name": "SnapSense",
+  "description": "Intelligent Visual Assistant for Everyday Life",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F131A",
+  "theme_color": "#3949AB"
+}

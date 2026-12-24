@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3949AB">
+  <title>SnapSense AI — Intelligent Visual Assistant</title>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">✦</span>
+        <div>
+          <div class="brand-name">SnapSense AI</div>
+          <div id="ai-status-pill" class="status-pill status-checking">Checking API…</div>
+        </div>
+      </div>
+      <div id="topbar-actions" class="topbar-actions hidden">
+        <button id="nav-home" class="icon-btn" title="Home">Home</button>
+        <button id="nav-history" class="icon-btn" title="History">History</button>
+        <button id="nav-settings" class="icon-btn" title="Settings">Settings</button>
+      </div>
+    </header>
+
+    <div id="ai-warning-banner" class="banner banner-warn hidden">
+      <strong>Gemini API key not configured:</strong> Copy <code>backend/.env.example</code> to
+      <code>backend/.env</code>, add your <code>GEMINI_API_KEY</code>, and restart the server to enable live vision analysis.
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- AUTH VIEW -->
+    <main id="view-auth" class="view hidden">
+      <section class="hero-card">
+        <h1>Understand anything you see.</h1>
+        <p class="muted">
+          Snap or upload college notices, receipts, medicine labels, textbook pages, and everyday objects.
+          Get grounded explanations and ask follow-up questions by text or voice.
+        </p>
+      </section>
+
+      <section class="card auth-card">
+        <div class="tabs" role="tablist">
+          <button id="tab-login" class="tab active" type="button">Sign In</button>
+          <button id="tab-register" class="tab" type="button">Create Account</button>
+        </div>
+        <form id="auth-form" class="stack">
+          <div id="field-name-wrap" class="field hidden">
+            <label for="auth-name">Full Name</label>
+            <input id="auth-name" type="text" placeholder="e.g., Ruchith Reddy" autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="auth-email">Email Address</label>
+            <input id="auth-email" type="email" placeholder="you@college.edu" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" placeholder="Minimum 8 characters" required autocomplete="current-password">
+          </div>
+          <p id="auth-error" class="error-text hidden"></p>
+          <button id="auth-submit" class="btn btn-primary" type="submit">Sign In</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- HOME / CAPTURE VIEW -->
+    <main id="view-home" class="view hidden">
+      <section class="greeting">
+        <div id="greeting-name" class="eyebrow">Welcome</div>
+        <h1>Scan &amp; understand</h1>
+        <p class="muted">Choose a photo from your camera or gallery. Images are compressed in your browser before uploading.</p>
+      </section>
+
+      <section class="card capture-card">
+        <div class="capture-actions">
+          <label class="btn btn-primary btn-lg">
+            <span>Scan with Camera</span>
+            <input id="input-camera" type="file" accept="image/*" capture="environment" hidden>
+          </label>
+          <label class="btn btn-outline btn-lg">
+            <span>Upload from Gallery</span>
+            <input id="input-gallery" type="file" accept="image/*" hidden>
+          </label>
+        </div>
+
+        <div id="preview-panel" class="preview-panel hidden">
+          <img id="preview-img" alt="Selected preview">
+          <div id="preview-meta" class="meta-text"></div>
+          <div class="field">
+            <label for="preview-ocr">Optional extracted text / hint (if using external OCR)</label>
+            <textarea id="preview-ocr" rows="2" placeholder="Leave blank — Gemini reads the image directly too."></textarea>
+          </div>
+          <p id="analyze-error" class="error-text hidden"></p>
+          <div class="row-actions">
+            <button id="btn-retake" class="btn btn-outline" type="button">Clear</button>
+            <button id="btn-analyze" class="btn btn-primary" type="button">Analyze Image</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="chips-grid">
+        <div class="use-chip"><strong>Notices</strong><span>Deadlines &amp; actions</span></div>
+        <div class="use-chip"><strong>Bills</strong><span>Totals &amp; dates</span></div>
+        <div class="use-chip"><strong>Textbooks</strong><span>Simple summaries</span></div>
+        <div class="use-chip"><strong>Labels</strong><span>Plain-English info</span></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Recent Analyses</h2>
+          <button id="btn-view-all" class="link-btn" type="button">View all</button>
+        </div>
+        <div id="home-recent" class="stack"></div>
+      </section>
+    </main>
+
+    <!-- ANALYSIS RESULT & CHAT VIEW -->
+    <main id="view-result" class="view hidden">
+      <div class="sub-head">
+        <button id="btn-back-from-result" class="btn btn-outline btn-sm" type="button">← Back</button>
+        <div class="row-actions">
+          <button id="btn-speak-summary" class="btn btn-outline btn-sm" type="button">Read Aloud</button>
+          <button id="btn-delete-analysis" class="btn btn-danger-outline btn-sm" type="button">Delete</button>
+        </div>
+      </div>
+
+      <section class="card result-hero">
+        <img id="result-img" alt="Analyzed image">
+        <div class="result-meta">
+          <span id="result-category" class="badge"></span>
+          <span id="result-model" class="muted small"></span>
+        </div>
+        <h2 id="result-title"></h2>
+        <div id="result-safety" class="banner banner-danger hidden"></div>
+        <div id="result-uncertainty" class="banner banner-info hidden"></div>
+        <p id="result-summary"></p>
+      </section>
+
+      <section id="result-facts-wrap" class="section hidden">
+        <h3>Key Facts</h3>
+        <div id="result-facts" class="stack"></div>
+      </section>
+
+      <section id="result-insights-wrap" class="section hidden">
+        <h3>Smart Insights</h3>
+        <div id="result-insights" class="stack"></div>
+      </section>
+
+      <section id="result-ocr-wrap" class="card hidden">
+        <div class="section-head">
+          <h3>Extracted Text (OCR)</h3>
+          <button id="btn-copy-ocr" class="btn btn-outline btn-sm" type="button">Copy</button>
+        </div>
+        <pre id="result-ocr" class="ocr-box"></pre>
+      </section>
+
+      <section class="card chat-card">
+        <h3>Ask AI About This Image</h3>
+        <div id="chat-messages" class="chat-list"></div>
+        <div id="chat-suggestions" class="suggestion-row"></div>
+        <p id="chat-error" class="error-text hidden"></p>
+        <form id="chat-form" class="chat-input-row">
+          <button id="btn-mic" class="btn btn-outline btn-icon" type="button" title="Speak question">Mic</button>
+          <input id="chat-input" type="text" placeholder="Ask about deadlines, totals, meanings…" autocomplete="off">
+          <button id="btn-send-chat" class="btn btn-primary" type="submit">Send</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- HISTORY VIEW -->
+    <main id="view-history" class="view hidden">
+      <div class="sub-head">
+        <h2>Saved History</h2>
+        <button id="btn-clear-history" class="btn btn-danger-outline btn-sm" type="button">Clear All</button>
+      </div>
+      <div id="history-filters" class="filter-row"></div>
+      <div id="history-list" class="stack"></div>
+    </main>
+
+    <!-- SETTINGS VIEW -->
+    <main id="view-settings" class="view hidden">
+      <h2>Profile &amp; Settings</h2>
+      <section class="card stack">
+        <div class="eyebrow">Account</div>
+        <div id="settings-name" class="title-md"></div>
+        <div id="settings-email" class="muted"></div>
+      </section>
+
+      <section class="card stack">
+        <h3>Preferences</h3>
+        <div class="row-between">
+          <span>Theme</span>
+          <select id="setting-theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+        <div class="row-between">
+          <span>Auto-read AI replies (TTS)</span>
+          <input id="setting-voice" type="checkbox">
+        </div>
+      </section>
+
+      <section class="card stack">
+        <h3>Privacy &amp; Data</h3>
+        <p class="muted small">
+          Uploaded images are re-encoded on the server to strip EXIF GPS metadata, isolated to your account,
+          and sent to Gemini with server-side storage disabled (<code>store=False</code>).
+        </p>
+        <button id="btn-settings-clear" class="btn btn-outline" type="button">Clear Analysis History</button>
+        <button id="btn-logout" class="btn btn-outline" type="button">Sign Out</button>
+        <button id="btn-delete-account" class="btn btn-danger-outline" type="button">Delete Account &amp; Data</button>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
