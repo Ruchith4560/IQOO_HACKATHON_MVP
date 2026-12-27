@@ -25,8 +25,9 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-4-hydrogen"
+    gemini_thinking_level: str = "low"
     gemini_timeout_seconds: int = 35
-    gemini_max_retries: int = 2
+    gemini_max_retries: int = 1
 
     local_storage_dir: str = "uploads"
     max_upload_bytes: int = 5 * 1024 * 1024  # 5 MB

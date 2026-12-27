@@ -10,7 +10,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 Image.MAX_IMAGE_PIXELS = 25_000_000
 
 _ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
-_MAX_LONG_EDGE = 1280
+_MAX_LONG_EDGE = 1024
 _THUMB_LONG_EDGE = 320
 
 
@@ -57,17 +57,17 @@ def validate_and_sanitize_image(raw_bytes: bytes, max_bytes: int) -> ValidatedIm
             detail="Invalid or corrupted image file.",
         )
 
-    # Resize main image if larger than 1280px on its longest side.
+    # Resize main image if larger than 1024px on its longest side for faster AI latency.
     main_img = clean.copy()
-    main_img.thumbnail((_MAX_LONG_EDGE, _MAX_LONG_EDGE), Image.Resampling.LANCZOS)
+    main_img.thumbnail((_MAX_LONG_EDGE, _MAX_LONG_EDGE), Image.Resampling.BILINEAR)
     main_buf = io.BytesIO()
-    main_img.save(main_buf, format="JPEG", quality=85, optimize=True)
+    main_img.save(main_buf, format="JPEG", quality=80)
 
     # Generate compact thumbnail for fast history lists.
     thumb_img = clean.copy()
-    thumb_img.thumbnail((_THUMB_LONG_EDGE, _THUMB_LONG_EDGE), Image.Resampling.LANCZOS)
+    thumb_img.thumbnail((_THUMB_LONG_EDGE, _THUMB_LONG_EDGE), Image.Resampling.BILINEAR)
     thumb_buf = io.BytesIO()
-    thumb_img.save(thumb_buf, format="JPEG", quality=75, optimize=True)
+    thumb_img.save(thumb_buf, format="JPEG", quality=72)
 
     return ValidatedImage(
         jpeg_bytes=main_buf.getvalue(),

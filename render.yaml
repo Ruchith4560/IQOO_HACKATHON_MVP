@@ -18,3 +18,5 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-4-hydrogen
+      - key: GEMINI_THINKING_LEVEL
+        value: low

@@ -75,6 +75,15 @@ def test_database_url_normalization():
     assert Settings(database_url="").normalized_database_url == "sqlite:///./snapsense_dev.db"
 
 
+def test_thinking_level_resolution():
+    from app.services.ai_service import resolve_thinking_level
+
+    assert resolve_thinking_level("gemini-4-hydrogen", "low") == "low"
+    assert resolve_thinking_level("gemini-4-hydrogen", "minimal") == "low"
+    assert resolve_thinking_level("gemini-3.5-flash-lite", "minimal") == "minimal"
+    assert resolve_thinking_level("gemini-3.5-flash-lite", "") == "minimal"
+
+
 def test_auth_lifecycle_and_refresh_rotation(test_env):
     client, *_ = test_env
     created = _register_and_login(client, "alice@example.edu")

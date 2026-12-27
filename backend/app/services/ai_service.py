@@ -38,7 +38,7 @@ GROUNDING & RELIABILITY RULES:
 4. For medicine labels, legal notices, or financial/tax documents, explain printed information in
    plain English and populate safety_disclaimer without giving medical diagnoses, legal rulings,
    or investment advice.
-5. Return ONLY valid JSON matching the provided schema.
+5. Return ONLY valid JSON matching the provided schema. Keep summary concise (1-2 short sentences), up to 6 key facts, up to 3 insights, and up to 3 short suggested questions for fast responses.
 """
 
 CHAT_SYSTEM_INSTRUCTION = """You are SnapSense AI answering follow-up questions about a specific image.
@@ -98,27 +98,77 @@ def _extract_json_text(raw: str | None) -> str:
     return text
 
 
+def _normalize_api_key(raw: str | None) -> str:
+    key = (raw or "").strip()
+    if key.startswith("GEMINI_API_KEY="):
+        key = key.split("=", 1)[1].strip()
+    while len(key) >= 2 and key[0] == key[-1] and key[0] in ("'", '"'):
+        key = key[1:-1].strip()
+    return key
+
+
 def _safe_error_summary(exc: Exception, api_key: str) -> str:
     msg = str(exc).replace("\n", " ").strip()
     if api_key:
         msg = msg.replace(api_key, "[REDACTED]")
+    # Redact anything that looks like a raw Google API key just in case.
+    msg = re.sub(r"AIza[0-9A-Za-z_\-]{20,}", "[REDACTED_KEY]", msg)
     return msg[:300]
 
 
-def _classify_ai_error(exc: Exception, model_name: str) -> str:
+def _classify_ai_error(exc: Exception, model_name: str, api_key: str) -> str:
     if isinstance(exc, ValidationError):
         return "AI returned an unexpected response format. Please try again."
     status_code = getattr(exc, "status_code", None)
     text = str(exc).lower()
+    safe_detail = _safe_error_summary(exc, api_key)
     if status_code in (401, 403) or "api key not valid" in text or "permission denied" in text or "unauthenticated" in text:
-        return "Gemini API key was rejected. Check GEMINI_API_KEY in Render Environment settings."
+        if "unrestricted" in text:
+            return f"Gemini rejected an unrestricted standard API key ({status_code or 'auth'}). Use an Auth key from Google AI Studio or restrict the key to Generative Language API."
+        return f"Gemini auth rejected ({status_code or 'auth'}): {safe_detail}"
     if status_code == 404 or ("model" in text and "not found" in text):
         return f"Gemini model '{model_name}' is unavailable for this API key. Check GEMINI_MODEL in Render."
     if status_code == 429 or "quota" in text or "resource_exhausted" in text:
         return "Gemini API quota or rate limit exceeded. Wait a moment or check Google AI billing/quota."
     if status_code == 400 or "invalid_argument" in text:
-        return "Gemini rejected the analysis request. Check Render logs for details."
+        return f"Gemini rejected the request ({status_code or 400}): {safe_detail}"
     return "AI analysis is temporarily unavailable. Please try again."
+
+
+_CLIENT_CACHE: dict[str, object] = {}
+
+_MODELS_WITHOUT_MINIMAL_THINKING = (
+    "gemini-4-hydrogen",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-4-argon",
+    "gemini-3.8-flash",
+)
+
+
+def resolve_thinking_level(model_name: str, configured: str | None) -> str:
+    """Pick the fastest safe thinking_level supported by the configured model."""
+    model = (model_name or "").strip().lower()
+    level = (configured or "").strip().lower()
+    if level not in ("minimal", "low", "medium", "high", "xhigh"):
+        level = "minimal" if "flash-lite" in model else "low"
+    if level == "minimal" and any(m in model for m in _MODELS_WITHOUT_MINIMAL_THINKING):
+        return "low"
+    return level
+
+
+def _get_cached_client(api_key: str):
+    cached = _CLIENT_CACHE.get(api_key)
+    if cached is not None:
+        return cached
+    from google import genai  # lazy import keeps unit tests fast when stubbed
+
+    client = genai.Client(api_key=api_key)
+    # Bound cache size in case keys rotate during process lifetime.
+    if len(_CLIENT_CACHE) >= 4:
+        _CLIENT_CACHE.clear()
+    _CLIENT_CACHE[api_key] = client
+    return client
 
 
 class GeminiAIService:
@@ -133,14 +183,12 @@ class GeminiAIService:
         self.model_name = settings.gemini_model
 
     def _build_client(self):
-        api_key = (self.settings.gemini_api_key or "").strip()
+        api_key = _normalize_api_key(self.settings.gemini_api_key)
         if not api_key or api_key.startswith("REPLACE_WITH"):
             raise AIConfigurationError(
                 "GEMINI_API_KEY is not configured on the backend. Add it to backend/.env."
             )
-        from google import genai  # lazy import keeps unit tests fast when stubbed
-
-        return genai.Client(api_key=api_key)
+        return _get_cached_client(api_key)
 
     def _call_with_retry(self, fn):
         last_exc: Exception | None = None
@@ -160,7 +208,7 @@ class GeminiAIService:
                     break
                 time.sleep(0.6 * (2**attempt))
         if last_exc is not None:
-            api_key = (self.settings.gemini_api_key or "").strip()
+            api_key = _normalize_api_key(self.settings.gemini_api_key)
             logger.warning(
                 "Gemini API call failed after retries: type=%s status=%s model=%s detail=%s",
                 type(last_exc).__name__,
@@ -168,7 +216,7 @@ class GeminiAIService:
                 self.model_name,
                 _safe_error_summary(last_exc, api_key),
             )
-            raise AIServiceError(_classify_ai_error(last_exc, self.model_name)) from last_exc
+            raise AIServiceError(_classify_ai_error(last_exc, self.model_name, api_key)) from last_exc
         raise AIServiceError("AI analysis is temporarily unavailable. Please try again.")
 
     def analyze_image(
@@ -181,14 +229,27 @@ class GeminiAIService:
             + wrap_untrusted_text("UNTRUSTED_EXTRACTED_TEXT", ocr_text or "(no OCR text supplied)")
         )
 
+        thinking_level = resolve_thinking_level(
+            self.model_name, getattr(self.settings, "gemini_thinking_level", "low")
+        )
+
         def _invoke():
             interaction = client.interactions.create(
                 model=self.model_name,
                 system_instruction=ANALYSIS_SYSTEM_INSTRUCTION,
                 input=[
                     {"type": "text", "text": prompt},
-                    {"type": "image", "data": encoded_image, "mime_type": mime_type},
+                    {
+                        "type": "image",
+                        "data": encoded_image,
+                        "mime_type": mime_type,
+                        "resolution": "medium",
+                    },
                 ],
+                generation_config={
+                    "thinking_level": thinking_level,
+                    "max_output_tokens": 2048,
+                },
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
@@ -234,14 +295,27 @@ class GeminiAIService:
             + wrap_untrusted_text("USER_QUESTION", question)
         )
 
+        thinking_level = resolve_thinking_level(
+            self.model_name, getattr(self.settings, "gemini_thinking_level", "low")
+        )
+
         def _invoke():
             interaction = client.interactions.create(
                 model=self.model_name,
                 system_instruction=CHAT_SYSTEM_INSTRUCTION,
                 input=[
                     {"type": "text", "text": prompt},
-                    {"type": "image", "data": encoded_image, "mime_type": mime_type},
+                    {
+                        "type": "image",
+                        "data": encoded_image,
+                        "mime_type": mime_type,
+                        "resolution": "medium",
+                    },
                 ],
+                generation_config={
+                    "thinking_level": thinking_level,
+                    "max_output_tokens": 1024,
+                },
                 response_format={
                     "type": "text",
                     "mime_type": "application/json",
