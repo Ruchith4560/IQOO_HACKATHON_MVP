@@ -78,7 +78,7 @@ class SnapSenseTheme {
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffoldBg,
-      appBarTheme: AppBarTheme(
+      appBarTheme: AppBarThemeData(
         backgroundColor: scaffoldBg,
         foregroundColor: scheme.onSurface,
         elevation: 0,
@@ -91,7 +91,7 @@ class SnapSenseTheme {
         margin: EdgeInsets.zero,
         shape: rounded,
       ),
-      inputDecorationTheme: InputDecorationTheme(
+      inputDecorationTheme: InputDecorationThemeData(
         filled: true,
         fillColor: scaffoldBg,
         contentPadding: const EdgeInsets.symmetric(
