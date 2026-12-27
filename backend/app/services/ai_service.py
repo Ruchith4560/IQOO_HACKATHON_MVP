@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 import time
 from typing import Protocol
+
+from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.schemas.ai import ChatAnswerOutput, StructuredAnalysisOutput
@@ -87,6 +90,37 @@ def wrap_untrusted_text(label: str, text: str) -> str:
     return f"<{label}>\n{sanitized}\n</{label}>"
 
 
+def _extract_json_text(raw: str | None) -> str:
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text).strip()
+    return text
+
+
+def _safe_error_summary(exc: Exception, api_key: str) -> str:
+    msg = str(exc).replace("\n", " ").strip()
+    if api_key:
+        msg = msg.replace(api_key, "[REDACTED]")
+    return msg[:300]
+
+
+def _classify_ai_error(exc: Exception, model_name: str) -> str:
+    if isinstance(exc, ValidationError):
+        return "AI returned an unexpected response format. Please try again."
+    status_code = getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    if status_code in (401, 403) or "api key not valid" in text or "permission denied" in text or "unauthenticated" in text:
+        return "Gemini API key was rejected. Check GEMINI_API_KEY in Render Environment settings."
+    if status_code == 404 or ("model" in text and "not found" in text):
+        return f"Gemini model '{model_name}' is unavailable for this API key. Check GEMINI_MODEL in Render."
+    if status_code == 429 or "quota" in text or "resource_exhausted" in text:
+        return "Gemini API quota or rate limit exceeded. Wait a moment or check Google AI billing/quota."
+    if status_code == 400 or "invalid_argument" in text:
+        return "Gemini rejected the analysis request. Check Render logs for details."
+    return "AI analysis is temporarily unavailable. Please try again."
+
+
 class GeminiAIService:
     """Production Gemini vision & Q&A service using the official `google-genai` SDK.
 
@@ -125,8 +159,17 @@ class GeminiAIService:
                 if not is_transient or attempt >= self.settings.gemini_max_retries:
                     break
                 time.sleep(0.6 * (2**attempt))
-        logger.warning("Gemini API call failed after retries: %s", type(last_exc).__name__)
-        raise AIServiceError("AI analysis is temporarily unavailable. Please try again.") from last_exc
+        if last_exc is not None:
+            api_key = (self.settings.gemini_api_key or "").strip()
+            logger.warning(
+                "Gemini API call failed after retries: type=%s status=%s model=%s detail=%s",
+                type(last_exc).__name__,
+                getattr(last_exc, "status_code", None),
+                self.model_name,
+                _safe_error_summary(last_exc, api_key),
+            )
+            raise AIServiceError(_classify_ai_error(last_exc, self.model_name)) from last_exc
+        raise AIServiceError("AI analysis is temporarily unavailable. Please try again.")
 
     def analyze_image(
         self, image_bytes: bytes, mime_type: str, ocr_text: str
@@ -153,7 +196,10 @@ class GeminiAIService:
                 },
                 store=False,
             )
-            raw_text = interaction.output_text or ""
+            if getattr(interaction, "status", None) == "failed":
+                err = getattr(interaction, "error", None)
+                raise AIServiceError(f"Interaction failed: {err}")
+            raw_text = _extract_json_text(interaction.output_text)
             return StructuredAnalysisOutput.model_validate_json(raw_text)
 
         result = self._call_with_retry(_invoke)
@@ -203,7 +249,10 @@ class GeminiAIService:
                 },
                 store=False,
             )
-            raw_text = interaction.output_text or ""
+            if getattr(interaction, "status", None) == "failed":
+                err = getattr(interaction, "error", None)
+                raise AIServiceError(f"Interaction failed: {err}")
+            raw_text = _extract_json_text(interaction.output_text)
             return ChatAnswerOutput.model_validate_json(raw_text)
 
         return self._call_with_retry(_invoke)
